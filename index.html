@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nutrition">
+<title>Nutrition</title>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+:root{--rouge:#d3122f;--gris:#eee;--txt:#222}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;color:var(--txt);background:#f6f6f6;padding-bottom:90px}
+header{background:var(--rouge);color:#fff;text-align:center;padding:env(safe-area-inset-top) 0 0}
+header h1{margin:0;padding:14px;font-size:18px}
+.datebar{display:flex;align-items:center;justify-content:space-between;background:#fff;padding:10px 16px}
+.datebar button{background:none;border:0;font-size:28px;color:var(--rouge);padding:0 12px}
+.datebar b{font-size:17px}
+.card{background:#fff;margin:12px;padding:16px;border-radius:12px}
+.big{font-size:52px;font-weight:800;text-align:center}
+.big small{font-size:18px}
+.row{display:flex;justify-content:space-between;margin-top:14px;font-size:15px}
+.bar{height:8px;background:var(--gris);border-radius:4px;overflow:hidden;margin-top:5px}
+.bar div{height:100%;border-radius:4px}
+.reste{text-align:center;color:#666;margin-top:10px;font-size:14px}
+h2{font-size:16px;margin:0 0 8px}
+.fav{display:flex;gap:8px;flex-wrap:wrap}
+.fav button{flex:1 1 40%;background:var(--rouge);color:#fff;border:0;border-radius:10px;padding:12px;font-size:15px}
+.fav button.sec{background:#fff;color:var(--rouge);border:1px solid var(--rouge)}
+.item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--gris);font-size:14px}
+.item .n{flex:1}
+.item small{color:#777;display:block}
+.item .x{background:none;border:0;color:#999;font-size:20px}
+.sugg{font-size:14px;line-height:1.5}
+.sugg li{margin:4px 0}
+.fab{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:10px}
+.fab button{background:var(--rouge);color:#fff;border:0;border-radius:30px;padding:16px 22px;font-size:16px;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+dialog{border:0;border-radius:14px;padding:18px;width:90%;max-width:400px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+input{width:100%;padding:12px;font-size:16px;border:1px solid #ccc;border-radius:8px;margin:5px 0}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btns button{flex:1;padding:12px;border-radius:8px;border:0;font-size:15px;background:var(--gris)}
+.btns .ok{background:var(--rouge);color:#fff}
+video{width:100%;border-radius:10px;background:#000}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+<header><h1>Tableau de bord</h1></header>
+<div class="datebar">
+  <button onclick="shiftDay(-1)">‹</button>
+  <b id="dateLabel"></b>
+  <button onclick="shiftDay(1)">›</button>
+</div>
+
+<div class="card">
+  <div class="big"><span id="kcal">0</span><small> kcal</small></div>
+  <div class="row"><span>Objectif quotidien</span><span id="kcalGoal"></span></div>
+  <div class="bar"><div id="kcalBar" style="background:#22a73a"></div></div>
+  <div class="reste" id="reste"></div>
+</div>
+
+<div class="card" id="macros"></div>
+
+<div class="card">
+  <h2>⭐ Favoris (1 clic)</h2>
+  <div class="fav" id="favs"></div>
+</div>
+
+<div class="card">
+  <h2>Aliments du jour</h2>
+  <div id="list"></div>
+  <div class="btns"><button onclick="saveFav()">⭐ Enregistrer la sélection en favori</button></div>
+</div>
+
+<div class="card">
+  <h2>💡 Pour atteindre ton objectif</h2>
+  <ul class="sugg" id="sugg"></ul>
+</div>
+
+<div class="fab">
+  <button onclick="startScan()">📷 Scanner</button>
+  <button onclick="openManual()">＋ Manuel</button>
+</div>
+
+<!-- Scanner -->
+<dialog id="dScan">
+  <h2>Scanne un code-barres</h2>
+  <video id="video" playsinline muted></video>
+  <input id="codeManuel" inputmode="numeric" placeholder="ou tape le code-barres">
+  <div class="btns">
+    <button onclick="stopScan();dScan.close()">Annuler</button>
+    <button class="ok" onclick="lookup(codeManuel.value.trim());stopScan();dScan.close()">Valider</button>
+  </div>
+</dialog>
+
+<!-- Quantité -->
+<dialog id="dQty">
+  <h2 id="qtyName"></h2>
+  <div style="font-size:13px;color:#666" id="qtyInfo"></div>
+  <input id="qtyG" type="number" inputmode="decimal" placeholder="Quantité en grammes">
+  <div class="btns">
+    <button onclick="dQty.close()">Annuler</button>
+    <button class="ok" onclick="confirmQty()">Ajouter</button>
+  </div>
+</dialog>
+
+<!-- Manuel -->
+<dialog id="dMan">
+  <h2>Ajout manuel</h2>
+  <input id="mName" placeholder="Nom">
+  <div class="grid2">
+    <input id="mK" type="number" inputmode="decimal" placeholder="kcal">
+    <input id="mP" type="number" inputmode="decimal" placeholder="Protéines (g)">
+    <input id="mL" type="number" inputmode="decimal" placeholder="Lipides (g)">
+    <input id="mG" type="number" inputmode="decimal" placeholder="Glucides (g)">
+  </div>
+  <div class="btns">
+    <button onclick="dMan.close()">Annuler</button>
+    <button class="ok" onclick="addManual()">Ajouter</button>
+  </div>
+</dialog>
+
+<script>
+const GOALS={kcal:2800,p:142,l:70,g:400};
+const KEY="nutri-v1";
+let db=JSON.parse(localStorage.getItem(KEY)||'{"days":{},"favs":[]}');
+let cur=new Date();cur.setHours(12,0,0,0);
+let pending=null,reader=null,selected=new Set();
+
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const dk=d=>d.toISOString().slice(0,10);
+const today=()=>{const t=new Date();t.setHours(12,0,0,0);return t};
+const entries=()=>db.days[dk(cur)]||(db.days[dk(cur)]=[]);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const r1=n=>Math.round(n*10)/10;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function shiftDay(n){cur.setDate(cur.getDate()+n);selected.clear();render()}
+
+function label(){
+  const diff=Math.round((cur-today())/86400000);
+  const base=cur.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  return (diff===0?"Aujourd'hui · ":diff===1?"Demain · ":diff===-1?"Hier · ":"")+base;
+}
+
+function totals(){
+  return entries().reduce((a,e)=>({kcal:a.kcal+e.kcal,p:a.p+e.p,l:a.l+e.l,g:a.g+e.g}),{kcal:0,p:0,l:0,g:0});
+}
+
+function render(){
+  dateLabel.textContent=label();
+  const t=totals();
+  kcal.textContent=Math.round(t.kcal);
+  kcalGoal.textContent=GOALS.kcal+" kcal";
+  kcalBar.style.width=Math.min(100,t.kcal/GOALS.kcal*100)+"%";
+  const rest=GOALS.kcal-t.kcal;
+  reste.textContent=rest>=0?`Il vous reste ${Math.round(rest)} kcal !`:`Dépassement de ${Math.round(-rest)} kcal`;
+
+  const M=[["Protéines","p","#2e8fd0"],["Lipides","l","#f2ab3f"],["Glucides","g","#6ecde0"]];
+  macros.innerHTML="<h2>Apports nutritionnels</h2>"+M.map(([n,k,c])=>{
+    const pct=Math.round(t[k]/GOALS[k]*100);
+    return `<div class="row"><span>${n}</span><span><b>${pct}%</b> | ${r1(t[k])}g / ${GOALS[k]}g</span></div>
+    <div class="bar"><div style="width:${Math.min(100,pct)}%;background:${c}"></div></div>`}).join("");
+
+  favs.innerHTML=db.favs.length?db.favs.map((f,i)=>
+    `<button onclick="addFav(${i})">${esc(f.name)}</button>`).join("")
+    :'<span style="color:#777;font-size:14px">Aucun favori. Coche des aliments plus bas puis enregistre-les.</span>';
+  if(db.favs.length)favs.innerHTML+=`<button class="sec" onclick="delFav()">Supprimer un favori</button>`;
+
+  list.innerHTML=entries().length?entries().map(e=>
+    `<div class="item"><input type="checkbox" style="width:22px;margin:0" ${selected.has(e.id)?"checked":""} onchange="toggle('${e.id}')">
+    <div class="n">${esc(e.name)}<small>${Math.round(e.kcal)} kcal · P ${r1(e.p)} · L ${r1(e.l)} · G ${r1(e.g)}</small></div>
+    <button class="x" onclick="del('${e.id}')">✕</button></div>`).join("")
+    :'<div style="color:#777;font-size:14px">Rien pour ce jour.</div>';
+  suggest(t);
+}
+
+function toggle(id){selected.has(id)?selected.delete(id):selected.add(id)}
+function del(id){db.days[dk(cur)]=entries().filter(e=>e.id!==id);selected.delete(id);save();render()}
+
+/* Favoris */
+function saveFav(){
+  const items=entries().filter(e=>selected.has(e.id));
+  if(!items.length)return alert("Coche d'abord les aliments à mettre dans le favori.");
+  const name=prompt("Nom du favori (ex : Petit-déjeuner)");
+  if(!name)return;
+  db.favs.push({name,items:items.map(({name,kcal,p,l,g})=>({name,kcal,p,l,g}))});
+  selected.clear();save();render();
+}
+function addFav(i){
+  db.favs[i].items.forEach(it=>entries().push({...it,id:uid()}));
+  save();render();
+}
+function delFav(){
+  const n=prompt("Nom du favori à supprimer :\n"+db.favs.map(f=>f.name).join(", "));
+  if(!n)return;
+  db.favs=db.favs.filter(f=>f.name.toLowerCase()!==n.toLowerCase());save();render();
+}
+
+/* Scan */
+function startScan(){
+  dScan.showModal();codeManuel.value="";
+  try{
+    reader=new ZXing.BrowserMultiFormatReader();
+    reader.decodeFromVideoDevice(null,"video",(res)=>{
+      if(res){const c=res.getText();stopScan();dScan.close();lookup(c)}
+    }).catch(e=>alert("Caméra inaccessible : "+e));
+  }catch(e){alert("Scanner indisponible, tape le code à la main.")}
+}
+function stopScan(){try{reader&&reader.reset()}catch(e){}reader=null}
+
+async function lookup(code){
+  if(!code)return;
+  try{
+    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments`);
+    const j=await r.json();
+    if(j.status!==1)return alert("Produit introuvable. Utilise l'ajout manuel.");
+    const n=j.product.nutriments||{};
+    const kc=n["energy-kcal_100g"]??(n["energy_100g"]?n["energy_100g"]/4.184:0);
+    pending={name:(j.product.product_name||"Produit")+(j.product.brands?" ("+j.product.brands.split(",")[0]+")":""),
+      kcal:+kc||0,p:+n.proteins_100g||0,l:+n.fat_100g||0,g:+n.carbohydrates_100g||0};
+    qtyName.textContent=pending.name;
+    qtyInfo.textContent=`Pour 100 g : ${Math.round(pending.kcal)} kcal · P ${r1(pending.p)} · L ${r1(pending.l)} · G ${r1(pending.g)}`;
+    qtyG.value="";dQty.showModal();
+  }catch(e){alert("Pas de connexion ou erreur réseau.")}
+}
+function confirmQty(){
+  const q=parseFloat(qtyG.value);
+  if(!q||q<=0)return;
+  const f=q/100;
+  entries().push({id:uid(),name:`${pending.name} ${q}g`,kcal:pending.kcal*f,p:pending.p*f,l:pending.l*f,g:pending.g*f});
+  save();dQty.close();render();
+}
+
+/* Manuel */
+function openManual(){[mName,mK,mP,mL,mG].forEach(i=>i.value="");dMan.showModal()}
+function addManual(){
+  entries().push({id:uid(),name:mName.value||"Aliment",kcal:+mK.value||0,p:+mP.value||0,l:+mL.value||0,g:+mG.value||0});
+  save();dMan.close();render();
+}
+
+/* Suggestions (valeurs pour 100 g) */
+const FOODS=[
+ {n:"blanc de poulet cuit",k:165,p:31,l:3.6,g:0},
+ {n:"skyr nature",k:63,p:11,l:0.2,g:4},
+ {n:"œufs",k:143,p:13,l:10,g:0.7},
+ {n:"thon au naturel",k:116,p:26,l:1,g:0},
+ {n:"riz cuit",k:130,p:2.7,l:0.3,g:28},
+ {n:"pâtes cuites",k:158,p:5.8,l:0.9,g:31},
+ {n:"flocons d'avoine",k:370,p:13,l:7,g:60},
+ {n:"pain complet",k:250,p:9,l:3,g:45},
+ {n:"banane",k:89,p:1.1,l:0.3,g:23},
+ {n:"amandes",k:579,p:21,l:50,g:22},
+ {n:"huile d'olive",k:884,p:0,l:100,g:0},
+ {n:"fromage (emmental)",k:380,p:28,l:29,g:0}
+];
+function suggest(t){
+  const rest={kcal:GOALS.kcal-t.kcal,p:GOALS.p-t.p,l:GOALS.l-t.l,g:GOALS.g-t.g};
+  const ul=document.getElementById("sugg");
+  if(rest.kcal<=50&&rest.p<=5){ul.innerHTML="<li>Objectif atteint 🎉</li>";return}
+  const out=[`Reste : <b>${Math.max(0,Math.round(rest.kcal))} kcal</b> · P ${Math.max(0,Math.round(rest.p))}g · L ${Math.max(0,Math.round(rest.l))}g · G ${Math.max(0,Math.round(rest.g))}g`];
+  [["p","protéines"],["g","glucides"],["l","lipides"]].forEach(([k,nom])=>{
+    if(rest[k]<=5)return;
+    const best=FOODS.filter(f=>f[k]>0).sort((a,b)=>(b[k]/b.k)-(a[k]/a.k)||b[k]-a[k])[0];
+    const alt=FOODS.filter(f=>f[k]>5&&f!==best).sort((a,b)=>b[k]-a[k])[0];
+    [best,alt].forEach(f=>{
+      if(!f)return;
+      let grams=Math.min(rest[k]/f[k]*100,400);
+      grams=Math.round(grams/10)*10;
+      if(grams<10)return;
+      out.push(`Pour les ${nom} : ${grams} g de ${f.n} (≈ ${Math.round(f.k*grams/100)} kcal, ${r1(f[k]*grams/100)}g)`);
+    });
+  });
+  db.favs.forEach(f=>{
+    const k=f.items.reduce((s,i)=>s+i.kcal,0);
+    if(k>0&&k<=rest.kcal+100)out.push(`Ton favori « ${esc(f.name)} » (${Math.round(k)} kcal) rentre dans ton objectif`);
+  });
+  ul.innerHTML=out.map(o=>`<li>${o}</li>`).join("");
+}
+render();
+</script>
+</body>
+</html>
