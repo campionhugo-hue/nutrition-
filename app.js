@@ -208,3 +208,48 @@ const s3=document.createElement("script");
 s3.src="foods.js";
 document.head.appendChild(s3);
 render();
+/* ---------- Correctif : liste par repas + apports en une ligne ---------- */
+renderList=function(){
+  try{
+    const g={};
+    entries().forEach(e=>{const m=e.meal||"Autres";(g[m]=g[m]||[]).push(e)});
+    groups=Object.keys(g);
+    let h="";
+    groups.forEach((n,i)=>{
+      let K=0,P=0,L=0,G=0;
+      g[n].forEach(e=>{const v=val(e);K+=v.k;P+=v.p;L+=v.l;G+=v.g});
+      const isFav=db.favs.some(f=>f.name===n);
+      h+='';
+    });
+    list.innerHTML=h||' Rien pour ce jour.';
+  }catch(err){
+    list.innerHTML=' Erreur : '+esc(err.message)+'';
+  }
+};
+
+render=function(){
+  dateLabel.textContent=label();
+  const t=totals();
+  kcal.textContent=Math.round(t.kcal);
+  kcalGoal.textContent=GOALS.kcal+" kcal";
+  kcalBar.style.width=Math.min(100,t.kcal/GOALS.kcal*100)+"%";
+  const rest=GOALS.kcal-t.kcal;
+  reste.textContent=rest>=0?"Il vous reste "+Math.round(rest)+" kcal !":"Dépassement de "+Math.round(-rest)+" kcal";
+
+  const M=[["Protéines","p","#2e8fd0"],["Lipides","l","#f2ab3f"],["Glucides","g","#6ecde0"]];
+  macros.innerHTML=" Apports nutritionnels "+M.map(([n,k,c])=>{
+    const pct=Math.min(100,t[k]/GOALS[k]*100);
+    return ''
+      +''+n+''
+      +''
+      +''+Math.round(t[k])+' / '+GOALS[k]+' g';
+  }).join("");
+
+  favs.innerHTML=db.favs.map((f,i)=>'').join("")
+    +(db.favs.length?''
+    :'Aucun favori. Ajoute des aliments, puis touche « Enregistrer en favori » dans un repas.');
+
+  renderList();
+  suggest(t);
+};
+render();
